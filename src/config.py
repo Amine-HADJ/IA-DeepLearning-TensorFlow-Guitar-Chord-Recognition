@@ -10,13 +10,18 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = PROJECT_ROOT / "data"
 GUITARSET_DIR = DATA_DIR / "guitarset"     # raw dataset downloaded by mirdata
-CACHE_DIR = DATA_DIR / "cache"             # precomputed features (CQT, labels)
+CACHE_DIR = DATA_DIR / "cache"             # precomputed features and label tables
 MODELS_DIR = PROJECT_ROOT / "models"       # trained weights + preprocessing settings
 RUNS_DIR = PROJECT_ROOT / "runs"           # training histories and metrics per experiment
 SYMBOLIC_DIR = Path(__file__).resolve().parent / "symbolic"  # Prolog knowledge base
 
 # --- Reproducibility ---
 RANDOM_SEED = 42
+
+# --- Dataset ---
+# GuitarSet parts to download: annotations + two mono audio versions (~1 GB).
+# The 6-channel "hex" recordings are skipped: the annotations already give per-string notes.
+GUITARSET_PARTS = ("annotations", "audio_mic", "audio_mix")
 
 # --- Audio ---
 SAMPLE_RATE = 22050        # Hz; enough for guitar fundamentals and their first harmonics
@@ -28,9 +33,10 @@ CQT_BINS_PER_OCTAVE = 36   # 3 bins per semitone: tolerant to slight detuning
 CQT_N_OCTAVES = 6          # C2 to C8
 CQT_N_BINS = CQT_BINS_PER_OCTAVE * CQT_N_OCTAVES
 
-# --- Segmentation (candidate values) ---
+# --- Windows cut from chord segments (candidate values) ---
 WINDOW_SECONDS = 1.0       # length of the audio window given to the model
-MIN_SEGMENT_SECONDS = 0.5  # chord segments shorter than this are discarded
+WINDOW_HOP_SECONDS = 0.5   # step between consecutive windows inside one chord segment
+NOTE_MIN_OVERLAP = 0.25    # a note counts as "sounding" if it covers >= 25 % of the window
 
 # --- Split by guitarist (GuitarSet player IDs are "00" to "05") ---
 VAL_PLAYERS = ("04",)
