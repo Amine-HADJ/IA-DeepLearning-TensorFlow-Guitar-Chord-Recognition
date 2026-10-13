@@ -218,3 +218,22 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- Project-specific ---
+# Local datasets, caches and trained models (never committed or submitted)
+data/*
+!data/.gitkeep
+models/*
+!models/.gitkeep
+runs/*
+!runs/.gitkeep
+*.wav
+*.flac
+*.mp3
+*.keras
+*.h5
+.DS_Store
+
+# Local IDE and launcher files
+.idea/
+anaconda_projects/

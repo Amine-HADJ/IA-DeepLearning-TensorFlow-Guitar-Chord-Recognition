@@ -1,19 +1,34 @@
-# Notebook environment
-jupyterlab
-ipykernel
-nbformat
-nbclient
+# Python 3.12. Install with: python -m pip install -r requirements.txt
+# Exact versions of every package are recorded in requirements-lock.txt
 
-# Deep learning and numerical processing
-tensorflow
+# Deep learning (CPU first; Apple GPU plugin is optional, see README)
+tensorflow==2.19.1
+
+# Numerical processing and classical ML utilities
 numpy
 pandas
 scikit-learn
 
-# Audio processing and visualization
+# Audio loading, features and live input
 librosa
 soundfile
+sounddevice
+
+# Dataset access: GuitarSet loader and its JAMS annotations
+mirdata
+jams
+
+# Symbolic AI (requires SWI-Prolog: brew install swi-prolog)
+pyswip
+
+# Visualisation
 matplotlib
 seaborn
 
-# Pin exact versions after validating the project environment.
+# Demo app
+gradio
+
+# Notebook
+jupyterlab
+ipykernel
+tqdm
