@@ -1,0 +1,19 @@
+# Notebook environment
+jupyterlab
+ipykernel
+nbformat
+nbclient
+
+# Deep learning and numerical processing
+tensorflow
+numpy
+pandas
+scikit-learn
+
+# Audio processing and visualization
+librosa
+soundfile
+matplotlib
+seaborn
+
+# Pin exact versions after validating the project environment.
