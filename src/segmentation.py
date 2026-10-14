@@ -60,15 +60,19 @@ def boundary_metrics(reference_s, predicted_s, tolerance_s=.2):
 
 
 def probabilities_to_timeline(probabilities, centers_s, duration_s, class_names,
-                              min_score=.6, min_margin=.1, smoothing_frames=3):
+                              min_score=.6, min_margin=.1, smoothing_frames=3, active_mask=None):
     """Group local predictions into a complete timeline, including unknown regions."""
+    if (not np.isfinite([duration_s, min_score, min_margin]).all() or duration_s <= 0
+            or not 0 <= min_score <= 1 or not 0 <= min_margin <= 1
+            or not isinstance(smoothing_frames, (int, np.integer)) or smoothing_frames < 1):
+        raise ValueError("Invalid timeline thresholds, duration, or smoothing size.")
     scores = np.asarray(probabilities, dtype=float)
     centers = np.asarray(centers_s, dtype=float)
     if scores.ndim != 2 or scores.shape != (len(centers), len(class_names)):
         raise ValueError("Prediction shape does not match timestamps/classes.")
     if len(centers) == 0 or len(class_names) < 2 or not np.isfinite(scores).all():
         raise ValueError("Predictions must be finite and non-empty.")
-    if np.any(np.diff(centers) <= 0) or centers[0] < 0 or centers[-1] > duration_s:
+    if not np.isfinite(centers).all() or np.any(np.diff(centers) <= 0) or centers[0] < 0 or centers[-1] > duration_s:
         raise ValueError("Window centers must be strictly ordered inside the recording.")
     if np.any(scores < 0) or not np.allclose(scores.sum(axis=1), 1, atol=1e-4):
         raise ValueError("Expected softmax probabilities, not logits.")
@@ -76,12 +80,20 @@ def probabilities_to_timeline(probabilities, centers_s, duration_s, class_names,
     best = scores.argmax(axis=1)
     ordered = np.sort(scores, axis=1)
     accepted = (ordered[:, -1] >= min_score) & (ordered[:, -1] - ordered[:, -2] >= min_margin)
+    if active_mask is None:
+        active_mask = np.ones(len(centers), dtype=bool)
+    active_mask = np.asarray(active_mask, dtype=bool)
+    if active_mask.shape != (len(centers),):
+        raise ValueError("Activity mask and prediction timestamps are not aligned.")
+    accepted &= active_mask
     labels = np.array([class_names[index] if keep else "unknown"
                        for index, keep in zip(best, accepted)])
     edges = np.r_[0., (centers[:-1] + centers[1:]) / 2, duration_s]
+    top_scores = np.where(active_mask, ordered[:, -1], 0.)
+    cell_durations = np.diff(edges)
     changes = np.r_[0, np.flatnonzero(labels[1:] != labels[:-1]) + 1, len(labels)]
     return pd.DataFrame([
         {"start_s": edges[start], "end_s": edges[end], "chord": labels[start],
-         "score": float(ordered[start:end, -1].mean())}
+         "score": float(np.average(top_scores[start:end], weights=cell_durations[start:end]))}
         for start, end in zip(changes[:-1], changes[1:])
     ])

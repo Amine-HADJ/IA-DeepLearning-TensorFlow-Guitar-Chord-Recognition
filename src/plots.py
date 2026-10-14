@@ -174,12 +174,17 @@ def plot_training_histories(histories):
 
 
 def plot_model_comparison(comparison):
-    ax = comparison.set_index("name")[["validation_accuracy", "validation_macro_f1"]].plot.bar(
-        figsize=(11, 5), color=["#2563eb", "#10b981"], rot=25,
-    )
-    ax.set(title="Isolated clips: validation model comparison", xlabel="Model", ylabel="Score", ylim=(0, 1.05))
+    """Horizontal groups keep scores readable when comparing many experiments."""
+    ax = comparison.set_index("name")[["validation_accuracy", "validation_macro_f1"]].rename(
+        columns={"validation_accuracy": "Accuracy", "validation_macro_f1": "Macro-F1"},
+    ).plot.barh(figsize=(11, max(5, len(comparison) * .65)), color=["#2563eb", "#10b981"])
+    ax.set(title="Isolated clips: validation model comparison", ylabel="Model", xlabel="Score", xlim=(0, 1.12))
+    ax.invert_yaxis()
+    ax.legend(loc="lower right")
     for container in ax.containers:
-        ax.bar_label(container, fmt="%.3f", padding=3, fontsize=8)
+        ax.bar_label(container, fmt="%.3f", padding=4, fontsize=8)
+    ax.grid(axis="x", alpha=.2)
+    ax.set_axisbelow(True)
     ax.figure.tight_layout()
     plt.show()
 
@@ -197,4 +202,80 @@ def plot_validation_confusions(true_labels, symbolic_predictions, mlp_prediction
         ax.tick_params(axis="x", rotation=90)
         ax.tick_params(axis="y", rotation=0)
     fig.tight_layout()
+    plt.show()
+
+
+def plot_classifier_confusions(true_labels, predictions, class_names):
+    """Use the same class order and count scale for every model."""
+    from sklearn.metrics import confusion_matrix
+    matrices = {name: confusion_matrix(true_labels, predicted, labels=range(len(class_names)))
+                for name, predicted in predictions.items()}
+    vmax = max(matrix.max() for matrix in matrices.values())
+    fig, axes = plt.subplots(1, len(matrices), figsize=(9 * len(matrices), 8), squeeze=False)
+    for ax, (name, matrix) in zip(axes[0], matrices.items()):
+        sns.heatmap(matrix, annot=True, fmt="d", cmap="Blues", vmin=0, vmax=vmax,
+                    xticklabels=class_names, yticklabels=class_names, square=True, ax=ax)
+        ax.set(title=f"{name} — validation", xlabel="Predicted chord", ylabel="Annotated chord")
+        ax.tick_params(axis="x", rotation=90)
+        ax.tick_params(axis="y", rotation=0)
+    fig.tight_layout()
+    plt.show()
+
+
+def plot_cnn_activations(model, example, label):
+    """Display learned responses; these maps are not explanations of causality."""
+    import tensorflow as tf
+    activation_model = tf.keras.Model(model.inputs, model.get_layer("convolution_1").output)
+    maps = activation_model.predict(example[None], verbose=0)[0]
+    fig, axes = plt.subplots(2, 4, figsize=(13, 6), layout="constrained")
+    for channel, ax in enumerate(axes.flat):
+        ax.imshow(maps[..., channel], origin="lower", aspect="auto", cmap="magma")
+        ax.set(title=f"Filter {channel + 1}", xlabel="Time frame", ylabel="Retained frequency bin")
+    fig.suptitle(f"First convolution responses — training example {label}")
+    plt.show()
+
+
+def plot_temporal_timeline(reference, timelines, duration_s, recording_id):
+    """Compare annotations and predictions on one shared, complete time axis."""
+    fig, axes = plt.subplots(1 + len(timelines), 1, figsize=(15, 2.2 * (1 + len(timelines))),
+                             sharex=True, layout="constrained")
+    supported = sorted(set(reference.loc[reference["target_supported"], "target_chord"]))
+    predicted_labels = set(label for frame in timelines.values() for label in frame["chord"])
+    names = sorted(set(supported) | (predicted_labels - {"unknown"}))
+    colors = {name: plt.get_cmap("tab20")(i % 20) for i, name in enumerate(names)}
+    colors["unknown"] = "#94a3b8"
+    for ax, (name, frame) in zip(axes, [("Performed annotations", reference), *timelines.items()]):
+        for row in frame.itertuples():
+            is_reference = name == "Performed annotations"
+            label = (row.target_chord if row.target_supported else "out of vocabulary") if is_reference else row.chord
+            color = colors.get(label, "#e2e8f0")
+            start, end = max(0., row.start_s), min(duration_s, row.end_s)
+            ax.broken_barh([(start, end - start)], (.1, .8), facecolors=color,
+                          edgecolors="white", hatch="//" if label == "out of vocabulary" else None)
+            if end - start >= .6:
+                text = row.chord_label if is_reference and not row.target_supported else label
+                ax.text((start + end) / 2, .5, text, ha="center", va="center", fontsize=8,
+                        rotation=90 if len(text) > 10 else 0)
+        ax.set(yticks=[], ylim=(0, 1), ylabel=name, xlim=(0, duration_s))
+        for boundary in reference["start_s"].to_numpy()[1:]:
+            ax.axvline(boundary, linestyle="--", color="#334155", alpha=.25)
+    axes[0].set_title(f"Whole validation recording — {recording_id}; hatched regions are unsupported annotations")
+    axes[-1].set_xlabel("Time (s)")
+    plt.show()
+
+
+def plot_temporal_summary(summary):
+    """Use separate labeled panels for recognition, rejection, and boundary metrics."""
+    metrics = [["supported_time_accuracy", "supported_prediction_coverage"],
+               ["reference_vocabulary_coverage", "prediction_coverage", "unsupported_rejection_rate"],
+               ["boundary_precision", "boundary_recall", "boundary_f1"]]
+    titles = ["Supported chords: duration-weighted scores", "Full audio: vocabulary, predictions, rejection",
+              "All annotated changes: boundaries within ±200 ms"]
+    fig, axes = plt.subplots(1, 3, figsize=(17, 5), layout="constrained")
+    for ax, columns, title in zip(axes, metrics, titles):
+        summary[columns].T.plot.bar(ax=ax, rot=30)
+        ax.set(title=title, ylabel="Fraction", xlabel="", ylim=(0, 1.12))
+        ax.set_xticklabels([column.replace("_", "\n") for column in columns], rotation=0, fontsize=8)
+        for container in ax.containers:
+            ax.bar_label(container, fmt="%.2f", padding=3, fontsize=8)
     plt.show()

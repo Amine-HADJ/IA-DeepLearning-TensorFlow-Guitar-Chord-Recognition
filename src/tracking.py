@@ -31,7 +31,7 @@ def log_metrics(run, metrics):
 
 
 
-def log_model_artifact(run, model_path, normalization_path):
+def log_model_artifact(run, model_path, normalization_path, configuration_path=None):
     """Version small model files and their feature normalization together."""
     if run is None:
         return
@@ -39,4 +39,22 @@ def log_model_artifact(run, model_path, normalization_path):
     artifact = wandb.Artifact(f"{run.name}-model", type="model")
     artifact.add_file(str(model_path))
     artifact.add_file(str(normalization_path))
+    if configuration_path is not None:
+        artifact.add_file(str(configuration_path))
+    run.log_artifact(artifact)
+
+
+def log_temporal_evaluation(run, records, summary, output_dir):
+    """Upload aggregate metrics and small CSV artifacts, never raw audio or credentials."""
+    if run is None:
+        return
+    from pathlib import Path
+    import wandb
+    for mode, metrics in summary.iterrows():
+        run.log({f"validation/temporal/{mode}/{key}": float(value)
+                 for key, value in metrics.items() if value == value})
+    run.log({"validation/temporal/per_recording": wandb.Table(dataframe=records)})
+    artifact = wandb.Artifact("cnn-temporal-validation", type="evaluation")
+    for name in ["recording_metrics.csv", "predicted_timelines.csv", "summary.csv", "evaluation_config.json"]:
+        artifact.add_file(str(Path(output_dir) / name))
     run.log_artifact(artifact)
