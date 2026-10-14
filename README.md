@@ -12,7 +12,7 @@ start_s | end_s | chord | score
 
 The system should report successive estimated chords and ambiguous regions instead of returning one class for the entire audio. `unknown` regions and vocabulary limitations must remain visible.
 
-**Current status:** dataset inspection, grouped splitting, isolated-clip preprocessing, duration analysis, sliding-window manifests, a chroma change detector, and symbolic baseline evaluation are implemented. MLP/CNN/GRU training and final held-out evaluation are still to be completed. There are no trained neural model weights or validated claims of recognizing all chords.
+**Current status:** dataset inspection, grouped splitting, isolated-clip preprocessing, duration analysis, sliding-window manifests, a chroma change detector, and symbolic baseline evaluation are implemented. Four MLP configurations have been trained and tracked in W&B. CNN/GRU training and final held-out evaluation remain to be completed. Current neural results concern isolated clips, not recognition of all chords in complete recordings.
 
 Two complementary paths are kept:
 
@@ -62,9 +62,12 @@ The chroma detector and symbolic timeline are **exploratory baselines**. An exam
 | Experiment | Evaluation scope | Observed result |
 | --- | --- | --- |
 | Symbolic chroma, 18 classes | 104 isolated clips from validation guitarist 03 | Accuracy 85.6%; macro-F1 0.850 |
+| MLP, 12 mean chroma features → 64 ReLU units → 18 softmax outputs | Same 104 validation clips; learning rate 0.003, 2,002 parameters | Accuracy 89.4%; macro-F1 0.905 |
 | Chroma change detector | One training recording, 200 ms tolerance | 37 estimated vs 5 reference boundaries; boundary F1 0.143 |
 
-The first result assumes isolated annotated clips. The second exposes substantial over-segmentation and motivates improved temporal modeling. Neither establishes end-to-end test performance. Score/margin thresholds are heuristics and cannot guarantee detection of every out-of-vocabulary chord.
+The symbolic and MLP results assume isolated annotated clips. The best MLP is selected by validation macro-F1 among four configurations using seed 42; these results do not establish robustness across random seeds. The change detector exposes substantial over-segmentation and motivates improved temporal modeling. Neither establishes end-to-end test performance. Score/margin thresholds are heuristics and cannot guarantee detection of every out-of-vocabulary chord.
+
+The best MLP weights are saved locally as `models/mlp/best.keras`, alongside the training-only chroma statistics and experiment configurations. [View the selected W&B run](https://wandb.ai/2vzh54v4bm-cpe-lyon-formation-continue/guitar-chord-recognition/runs/7uicdbc9). The test guitarist remains reserved.
 
 ## Repository structure
 
@@ -82,6 +85,7 @@ src/
   sequences.py                # Full timelines, durations, window manifests
   segmentation.py             # Change detection, boundary metrics, grouping
   symbolic.py                 # Chord templates and musical explanations
+  mlp.py                      # Compact chroma MLP experiments and exports
   inference.py                # Sliding inference for a future trained CNN
   tracking.py                 # Opt-in W&B experiment tracking
   plots.py                    # Notebook figures
@@ -90,7 +94,7 @@ src/
   config.py                   # Shared paths and initial settings
 tests/test_temporal.py        # Focused temporal and label-scope checks
 data/                        # Local dataset; contents excluded from Git
-models/                      # Local preprocessing config and future weights
+models/                      # Local preprocessing config and trained weights
 ```
 
 ## Setup and execution
@@ -119,13 +123,13 @@ python -m unittest discover -s tests -v
 wandb login
 ```
 
-`src/tracking.py` records real experiments in the `guitar-chord-recognition` project. The notebook defaults to `WANDB_ENABLED = False` to run locally without uploading. Set it to `True` to sync the actual symbolic validation evaluation; use `training_callbacks(run)` for future Keras runs.
+`src/tracking.py` records real experiments in the `guitar-chord-recognition` project. Set `WANDB_ENABLED = False` to run locally without uploading, or `True` to sync experiments. Part 7 uses `MLP_WANDB_ENABLED` for its four Keras runs and records epoch metrics, validation results, model weights, and normalization statistics as artifacts.
 
 Record dataset version, class vocabulary, guitarist split, preprocessing statistics, architecture, random seed, window/stride, and smoothing settings. Compare validation macro-F1 and accuracy, time-weighted recognition, coverage, and boundary metrics. Store API keys outside notebooks and Git.
 
 ## Evaluation and next steps
 
-- Train the MLP and CNN references with W&B tracking.
+- Train a CNN on spectrograms and compare it with the symbolic and MLP references using W&B.
 - Compare appropriate temporal contexts, overlap, and uncertainty thresholds.
 - Consider a CNN + GRU if it improves measured validation performance.
 - Evaluate the reserved guitarist once configurations are fixed.

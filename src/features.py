@@ -61,3 +61,29 @@ def sequence_features(waveform, sample_rate=22050, n_fft=2048, hop_length=512):
         ),
         "frequencies_hz": librosa.fft_frequencies(sr=sample_rate, n_fft=n_fft),
     }
+
+
+
+def mean_chroma_vectors(waveforms, sample_rate=22050):
+    """Summarize each prepared clip by twelve pitch-class energies."""
+    return np.stack([
+        sequence_features(waveform, sample_rate)["chroma"].mean(axis=1)
+        for waveform in waveforms
+    ]).astype(np.float32)
+
+
+def standardize_feature_vectors(feature_sets):
+    """Fit per-feature statistics on train only, then transform all supplied sets."""
+    train = np.asarray(feature_sets["train"], dtype=np.float32)
+    if train.ndim != 2 or len(train) == 0 or not np.isfinite(train).all():
+        raise ValueError("Training features must be a finite non-empty matrix.")
+    mean = train.mean(axis=0)
+    std = train.std(axis=0)
+    std = np.where(std > 1e-8, std, 1.).astype(np.float32)
+    inputs = {
+        name: ((np.asarray(values, dtype=np.float32) - mean) / std).astype(np.float32)
+        for name, values in feature_sets.items()
+    }
+    if not all(np.isfinite(values).all() for values in inputs.values()):
+        raise ValueError("Non-finite normalized features.")
+    return inputs, {"mean": mean.tolist(), "std": std.tolist(), "fit_split": "train"}

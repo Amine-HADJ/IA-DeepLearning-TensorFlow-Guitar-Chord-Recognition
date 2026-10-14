@@ -154,3 +154,47 @@ def plot_estimated_timeline(predicted, reference, duration_s):
            title="Symbolic prototype: estimated chords; dashed lines are annotated boundaries")
     fig.tight_layout()
     plt.show()
+
+
+
+def plot_training_histories(histories):
+    """One row per configuration: loss and accuracy with validation curves."""
+    fig, axes = plt.subplots(len(histories), 2, figsize=(13, 3 * len(histories)), squeeze=False)
+    for row, (name, history) in enumerate(histories.items()):
+        epochs = np.arange(1, len(history["loss"]) + 1)
+        for column, metric in enumerate(["loss", "accuracy"]):
+            ax = axes[row, column]
+            ax.plot(epochs, history[metric], label="Training")
+            ax.plot(epochs, history[f"val_{metric}"], label="Validation")
+            ax.set(title=f"{name} — {metric}", xlabel="Epoch", ylabel=metric)
+            ax.legend()
+            ax.grid(alpha=.2)
+    fig.tight_layout()
+    plt.show()
+
+
+def plot_model_comparison(comparison):
+    ax = comparison.set_index("name")[["validation_accuracy", "validation_macro_f1"]].plot.bar(
+        figsize=(11, 5), color=["#2563eb", "#10b981"], rot=25,
+    )
+    ax.set(title="Isolated clips: validation model comparison", xlabel="Model", ylabel="Score", ylim=(0, 1.05))
+    for container in ax.containers:
+        ax.bar_label(container, fmt="%.3f", padding=3, fontsize=8)
+    ax.figure.tight_layout()
+    plt.show()
+
+
+def plot_validation_confusions(true_labels, symbolic_predictions, mlp_predictions, class_names):
+    from sklearn.metrics import confusion_matrix
+    matrices = [confusion_matrix(true_labels, predicted, labels=range(len(class_names)))
+                for predicted in [symbolic_predictions, mlp_predictions]]
+    vmax = max(matrix.max() for matrix in matrices)
+    fig, axes = plt.subplots(1, 2, figsize=(19, 8))
+    for ax, matrix, name in zip(axes, matrices, ["Symbolic baseline", "Selected MLP"]):
+        sns.heatmap(matrix, annot=True, fmt="d", cmap="Blues", vmin=0, vmax=vmax,
+                    xticklabels=class_names, yticklabels=class_names, square=True, ax=ax)
+        ax.set(title=f"{name} — validation", xlabel="Predicted chord", ylabel="Annotated chord")
+        ax.tick_params(axis="x", rotation=90)
+        ax.tick_params(axis="y", rotation=0)
+    fig.tight_layout()
+    plt.show()
