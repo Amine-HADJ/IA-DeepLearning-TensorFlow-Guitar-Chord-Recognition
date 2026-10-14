@@ -1,0 +1,156 @@
+"""Notebook charts only: labels, splits, audio, and temporal comparisons."""
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+from matplotlib.patches import Patch
+import librosa.display
+from IPython.display import display
+from .symbolic import NOTE_NAMES
+
+def plot_original_labels(comp_segments_df):
+    """Notebook charts only: labels, splits, audio, and temporal comparisons."""
+    chord_counts_df = comp_segments_df.groupby(['annotation_type', 'chord_label']).agg(segment_count=('segment_index', 'count'), total_duration_s=('duration_s', 'sum'), recording_count=('recording_id', 'nunique'), guitarist_count=('guitarist_id', 'nunique')).reset_index().sort_values(['annotation_type', 'segment_count'], ascending=[True, False])
+    for annotation_type in ['instructed', 'performed']:
+        subset = chord_counts_df[chord_counts_df['annotation_type'] == annotation_type]
+        print(f'\nAnnotation type: {annotation_type}')
+        print('Distinct original labels:', len(subset))
+        display(subset.head(20).round({'total_duration_s': 2}))
+    top_chords = chord_counts_df[chord_counts_df['annotation_type'] == 'performed'].head(20).sort_values('segment_count')
+    fig, ax = plt.subplots(figsize=(10, 7))
+    ax.barh(top_chords['chord_label'], top_chords['segment_count'])
+    ax.set_title('Most frequent performed chord labels — accompaniment')
+    ax.set_xlabel('Number of annotated intervals')
+    ax.set_ylabel('Original chord label')
+    fig.tight_layout()
+    plt.show()
+    return chord_counts_df
+
+
+def plot_selection_stages(candidate_segments_df, selected_segments_df):
+    """Notebook charts only: labels, splits, audio, and temporal comparisons."""
+    selection_counts = [len(candidate_segments_df), candidate_segments_df['target_chord'].notna().sum(), len(selected_segments_df)]
+    selection_labels = ['Performed accompaniment\nintervals', 'Simple major/minor\nintervals', 'Selected intervals\n(class coverage criteria)']
+    fig, ax = plt.subplots(figsize=(9, 5))
+    bars = ax.bar(selection_labels, selection_counts, color=['#64748b', '#38bdf8', '#2563eb'])
+    ax.bar_label(bars, padding=5)
+    ax.set_title('Dataset selection stages')
+    ax.set_ylabel('Number of annotated intervals')
+    ax.set_ylim(0, max(selection_counts) * 1.15)
+    ax.grid(axis='y', alpha=0.2)
+    ax.set_axisbelow(True)
+    fig.tight_layout()
+    plt.show()
+
+
+def plot_selected_classes(selected_segments_df):
+    """Notebook charts only: labels, splits, audio, and temporal comparisons."""
+    selected_class_counts = selected_segments_df['target_chord'].value_counts().sort_values()
+    colors = ['#2563eb' if label.endswith(':maj') else '#f59e0b' for label in selected_class_counts.index]
+    fig, ax = plt.subplots(figsize=(10, 8))
+    bars = ax.barh(selected_class_counts.index, selected_class_counts.values, color=colors)
+    ax.bar_label(bars, padding=4)
+    ax.legend(handles=[Patch(facecolor='#2563eb', label='Major'), Patch(facecolor='#f59e0b', label='Minor')], loc='lower right')
+    ax.set_title('Class distribution in the selected dataset')
+    ax.set_xlabel('Number of annotated intervals')
+    ax.set_ylabel('Target chord')
+    ax.set_xlim(0, selected_class_counts.max() * 1.18)
+    ax.grid(axis='x', alpha=0.2)
+    ax.set_axisbelow(True)
+    fig.tight_layout()
+    plt.show()
+
+
+def plot_guitarist_coverage(selected_segments_df):
+    """Notebook charts only: labels, splits, audio, and temporal comparisons."""
+    coverage_df = pd.crosstab(selected_segments_df['target_chord'], selected_segments_df['guitarist_id'])
+    class_order = selected_segments_df['target_chord'].value_counts().index
+    coverage_df = coverage_df.reindex(index=class_order)
+    fig, ax = plt.subplots(figsize=(9, 9))
+    sns.heatmap(coverage_df, annot=True, fmt='d', cmap='Blues', linewidths=0.5, cbar_kws={'label': 'Number of annotated intervals'}, ax=ax)
+    ax.set_title('Selected chord classes by guitarist')
+    ax.set_xlabel('Guitarist ID')
+    ax.set_ylabel('Target chord')
+    ax.tick_params(axis='y', rotation=0)
+    fig.tight_layout()
+    plt.show()
+
+
+def plot_splits(split_summary_df, split_class_counts):
+    fig, axes = plt.subplots(1, 2, figsize=(15, 8), gridspec_kw={"width_ratios": [1, 2]})
+    bars = axes[0].bar(split_summary_df.index, split_summary_df["intervals"], color=["#2563eb", "#f59e0b", "#10b981"])
+    axes[0].bar_label(bars, padding=5)
+    axes[0].set(title="Annotated intervals per split", ylabel="Number of intervals",
+                ylim=(0, split_summary_df["intervals"].max() * 1.15))
+    sns.heatmap(split_class_counts, annot=True, fmt="d", cmap="Blues", linewidths=.5, ax=axes[1])
+    axes[1].set(title="Class distribution across splits", xlabel="Dataset split", ylabel="Target chord")
+    fig.tight_layout()
+    plt.show()
+
+
+def plot_preprocessing(waveform, raw, normalized, label, sample_rate):
+    fig, axes = plt.subplots(1, 3, figsize=(16, 4))
+    axes[0].plot(np.arange(len(waveform)) / sample_rate, waveform, linewidth=.7)
+    axes[0].set(title=f"Prepared audio — {label}", xlabel="Time (s)", ylabel="Amplitude")
+    for ax, values, title in [(axes[1], raw, "Log-magnitude spectrogram"), (axes[2], normalized, "Standardized spectrogram")]:
+        image = ax.imshow(values, origin="lower", aspect="auto", cmap="magma")
+        ax.set(title=title, xlabel="Time frame", ylabel="Frequency bin")
+        fig.colorbar(image, ax=ax)
+    fig.tight_layout()
+    plt.show()
+
+
+def plot_duration_distribution(sequence_segments_df, train_sequence):
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4))
+    for ax, frame, title in [(axes[0], sequence_segments_df, "All accompaniment intervals"), (axes[1], train_sequence, "Training guitarists only")]:
+        durations = frame["duration_s"]
+        ax.hist(durations, bins=30, color="#2563eb", alpha=.8)
+        ax.axvline(durations.mean(), color="#f59e0b", label=f"Mean: {durations.mean():.2f} s")
+        ax.axvline(durations.median(), color="#10b981", linestyle="--", label=f"Median: {durations.median():.2f} s")
+        ax.set(title=title, xlabel="Annotated duration (s)", ylabel="Intervals")
+        ax.legend()
+    fig.tight_layout()
+    plt.show()
+
+
+def plot_sequence_analysis(waveform, features, reference, estimated, novelty, sample_rate):
+    fig, axes = plt.subplots(4, 1, figsize=(15, 12), sharex=True, layout="constrained")
+    times, duration = features["times_s"], len(waveform) / sample_rate
+    axes[0].plot(np.arange(len(waveform)) / sample_rate, waveform, linewidth=.4)
+    axes[0].set(title="Full recording: waveform and annotated changes", ylabel="Amplitude")
+    image = librosa.display.specshow(features["log_spectrogram"], sr=sample_rate, hop_length=features["hop_length"],
+                                     x_axis="time", y_axis="linear", cmap="magma", ax=axes[1])
+    axes[1].set(ylim=(0, 2200), title="Log-magnitude spectrum", ylabel="Frequency (Hz)")
+    fig.colorbar(image, ax=axes[1])
+    image = axes[2].pcolormesh(times, np.arange(12), features["chroma"], shading="auto", cmap="magma")
+    axes[2].set(yticks=np.arange(12), yticklabels=NOTE_NAMES, title="Chroma over time", ylabel="Pitch class")
+    fig.colorbar(image, ax=axes[2])
+    axes[3].plot(times, novelty, color="#2563eb", label="Chroma novelty")
+    reference_boundaries = reference["start_s"].to_numpy()[1:]
+    for ax in axes:
+        for boundary in reference_boundaries:
+            ax.axvline(boundary, color="#ef4444", linestyle="--", alpha=.7)
+        ax.set_xlim(0, duration)
+    for boundary in estimated[1:-1]:
+        axes[3].axvline(boundary, color="#10b981", alpha=.8)
+    axes[3].plot([], [], color="#ef4444", linestyle="--", label="Annotated change")
+    axes[3].plot([], [], color="#10b981", label="Estimated change")
+    axes[3].set(xlabel="Time (s)", ylabel="Novelty", title="Prototype change detector — not a trained CNN")
+    axes[3].legend()
+    plt.show()
+
+
+def plot_estimated_timeline(predicted, reference, duration_s):
+    fig, ax = plt.subplots(figsize=(15, 3))
+    labels = sorted(set(predicted["chord"]))
+    colors = {label: plt.get_cmap("tab20")(i % 20) for i, label in enumerate(labels)}
+    for row in predicted.itertuples():
+        ax.broken_barh([(row.start_s, row.end_s - row.start_s)], (.2, .6), facecolors=colors[row.chord])
+        ax.text((row.start_s + row.end_s) / 2, .5, row.chord, ha="center", va="center", rotation=90, fontsize=7)
+    for boundary in reference["start_s"].to_numpy()[1:]:
+        ax.axvline(boundary, color="#ef4444", linestyle="--", alpha=.6)
+    ax.set(xlim=(0, duration_s), ylim=(0, 1), yticks=[], xlabel="Time (s)",
+           title="Symbolic prototype: estimated chords; dashed lines are annotated boundaries")
+    fig.tight_layout()
+    plt.show()

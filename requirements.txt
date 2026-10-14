@@ -9,6 +9,7 @@ tensorflow
 numpy
 pandas
 scikit-learn
+wandb
 
 # Audio processing and visualization
 librosa
@@ -17,3 +18,6 @@ matplotlib
 seaborn
 
 # Pin exact versions after validating the project environment.
+
+# Temporal filtering and peak detection
+scipy

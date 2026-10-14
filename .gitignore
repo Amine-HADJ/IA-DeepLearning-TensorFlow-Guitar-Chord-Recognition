@@ -225,3 +225,5 @@ __marimo__/
 !/data/.gitkeep
 /models/*
 !/models/.gitkeep
+
+/wandb/
