@@ -44,3 +44,13 @@ TEST_PLAYERS = ("05",)
 
 # --- Labels ---
 PITCH_CLASSES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+
+# --- Augmentation ---
+# Pitch shift applied on the CQT (3 bins = 1 semitone), labels transposed with it.
+# -4..+7 gives all 12 transpositions while keeping the low E string (E2,
+# 4 semitones above the CQT's lowest note C2) inside the spectrogram.
+PITCH_SHIFT_MIN = -4
+PITCH_SHIFT_MAX = 7
+
+# --- Training input ---
+BATCH_SIZE = 64            # candidate
