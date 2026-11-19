@@ -3,16 +3,10 @@
 import numpy as np
 import pandas as pd
 
-from .features import sequence_features
+from .features import mean_chroma_vectors
 
-NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
-CHORD_INTERVALS = {
-    "maj": [0, 4, 7], "min": [0, 3, 7], "7": [0, 4, 7, 10],
-    "maj7": [0, 4, 7, 11], "min7": [0, 3, 7, 10],
-    "maj6": [0, 4, 7, 9], "min6": [0, 3, 7, 9],
-    "dim": [0, 3, 6], "hdim7": [0, 3, 6, 10],
-    "sus2": [0, 2, 7], "sus4": [0, 5, 7], "5": [0, 7],
-}
+# Re-export these names for the notebook's established import path.
+from .music_theory import NOTE_NAMES, CHORD_INTERVALS, explain_chord
 
 
 def chord_templates(qualities=("maj", "min")):
@@ -26,8 +20,14 @@ def chord_templates(qualities=("maj", "min")):
     return np.stack(templates), names
 
 
-def label_estimated_segments(chroma, times_s, boundaries_s, qualities=("maj", "min"),
-                             min_similarity=.6, min_margin=.03):
+def label_estimated_segments(
+    chroma,
+    times_s,
+    boundaries_s,
+    qualities=("maj", "min"),
+    min_similarity=0.6,
+    min_margin=0.03,
+):
     """Score chord templates on estimated regions; cosine scores are not probabilities."""
     templates, names = chord_templates(qualities)
     rows = []
@@ -39,22 +39,20 @@ def label_estimated_segments(chroma, times_s, boundaries_s, qualities=("maj", "m
         order = np.argsort(scores)
         index = order[-1]
         margin = scores[index] - scores[order[-2]]
-        accepted = norm > 1e-8 and scores[index] >= min_similarity and margin >= min_margin
-        rows.append({
-            "start_s": start, "end_s": end,
-            "chord": names[index] if accepted else "unknown",
-            "candidate": names[index], "cosine_similarity": scores[index],
-            "margin": margin,
-        })
+        accepted = (
+            norm > 1e-8 and scores[index] >= min_similarity and margin >= min_margin
+        )
+        rows.append(
+            {
+                "start_s": start,
+                "end_s": end,
+                "chord": names[index] if accepted else "unknown",
+                "candidate": names[index],
+                "cosine_similarity": scores[index],
+                "margin": margin,
+            }
+        )
     return pd.DataFrame(rows)
-
-
-def explain_chord(label):
-    root, quality = label.split(":", 1)
-    intervals = CHORD_INTERVALS[quality]
-    root_index = NOTE_NAMES.index(root)
-    return {"chord": label, "intervals_semitones": intervals,
-            "notes": [NOTE_NAMES[(root_index + value) % 12] for value in intervals]}
 
 
 def predict_clip_chords(waveforms, class_names, sample_rate=22050):
@@ -62,10 +60,7 @@ def predict_clip_chords(waveforms, class_names, sample_rate=22050):
     templates, template_names = chord_templates()
     template_by_name = dict(zip(template_names, templates))
     selected = np.stack([template_by_name[name] for name in class_names])
-    profiles = np.stack([
-        sequence_features(waveform, sample_rate)["chroma"].mean(axis=1)
-        for waveform in waveforms
-    ])
+    profiles = mean_chroma_vectors(waveforms, sample_rate)
     profiles /= np.maximum(np.linalg.norm(profiles, axis=1, keepdims=True), 1e-8)
     scores = profiles @ selected.T
     return scores.argmax(axis=1), scores.max(axis=1)

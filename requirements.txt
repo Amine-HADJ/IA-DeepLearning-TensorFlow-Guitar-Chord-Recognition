@@ -1,23 +1,17 @@
-# Notebook environment
-jupyterlab
-ipykernel
-nbformat
-nbclient
-
-# Deep learning and numerical processing
-tensorflow
-numpy
-pandas
-scikit-learn
-wandb
-
-# Audio processing and visualization
-librosa
-soundfile
-matplotlib
-seaborn
-
-# Pin exact versions after validating the project environment.
-
-# Temporal filtering and peak detection
-scipy
+# Top-level versions verified in the project Python 3.12 environment.
+# Transitive dependencies are resolved by pip; this is not a full lock file.
+jupyterlab==4.6.4
+ipykernel==7.4.0
+nbformat==5.11.1
+nbclient==0.11.0
+nbconvert==7.17.2
+tensorflow==2.21.0
+numpy==2.5.4
+pandas==3.0.6
+scikit-learn==1.9.1
+wandb==0.30.0
+librosa==1.0.0
+soundfile==0.14.0
+matplotlib==3.11.2
+seaborn==0.13.2
+scipy==1.18.1
