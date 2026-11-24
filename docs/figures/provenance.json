@@ -1,0 +1,45 @@
+{
+  "dataset-split.png": {
+    "source": "guitar_chord_recognition.ipynb",
+    "cell_index_zero_based": 33,
+    "method": "Unmodified embedded PNG output"
+  },
+  "audio-preprocessing.png": {
+    "source": "guitar_chord_recognition.ipynb",
+    "cell_index_zero_based": 41,
+    "method": "Unmodified embedded PNG output"
+  },
+  "context-comparison.png": {
+    "source": "guitar_chord_recognition.ipynb",
+    "cell_index_zero_based": 103,
+    "method": "Unmodified embedded PNG output"
+  },
+  "test-confusion.png": {
+    "source": "guitar_chord_recognition.ipynb",
+    "cell_index_zero_based": 138,
+    "method": "Unmodified embedded PNG output"
+  },
+  "external-demo.png": {
+    "source": "guitar_chord_recognition.ipynb",
+    "cell_index_zero_based": 147,
+    "method": "Unmodified embedded PNG output"
+  },
+  "wandb-final-training.png": {
+    "source": "https://wandb.ai/2vzh54v4bm-cpe-lyon-formation-continue/guitar-chord-recognition/runs/9e5y6zzs",
+    "run_id": "9e5y6zzs",
+    "method": "Matplotlib export of actual W&B API history; not a dashboard screenshot",
+    "epochs": 58,
+    "local_history_matches": true
+  },
+  "temporal-error-example.png": {
+    "source": "models/final_test/temporal/predicted_timelines.csv",
+    "reference": "GuitarSet performed JAMS",
+    "recording_id": "05_Rock2-142-D_comp",
+    "method": "Plot of saved frozen predictions and original timed annotations; no inference or model change",
+    "metrics": {
+      "predicted_boundaries": "26",
+      "reference_boundaries": "13",
+      "boundary_f1": "0.6153846153846155"
+    }
+  }
+}

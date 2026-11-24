@@ -1,8 +1,18 @@
 # Contributors
 
-| Contributor | GitHub | Documented contribution |
+**Class:** 5ETI
+
+**Module:** IA Deep Learning / Machine Learning
+
+| Contributor | GitHub | Confirmed attribution |
 | --- | --- | --- |
-| Amine | [Amine-HADJ](https://github.com/Amine-HADJ) | Project initiation, subject selection, and scope definition. |
+| Amine HADJ-HAMDRI | [Amine-HADJ](https://github.com/Amine-HADJ) | Main contributor, responsible for the largest share of the overall project work, including project initiation, subject selection, and scope definition. |
+| Simon Yang | — | Contributed to the project at approximately the same level as Yassine Belbachir and Stanislas Sassolas. |
+| Yassine Belbachir | — | Contributed to the project at approximately the same level as Simon Yang and Stanislas Sassolas. |
+| Stanislas Sassolas | — | Contributed to the project at approximately the same level as Simon Yang and Yassine Belbachir. |
+| Mehdi Abd-Ali | — | Contributed to the project with a slightly smaller share of the work than Simon Yang, Yassine Belbachir, and Stanislas Sassolas. |
+
+This qualitative distribution reflects the team's reported participation. No numerical percentages or unconfirmed task assignments are attributed.
 
 ## Sources and assistance
 
