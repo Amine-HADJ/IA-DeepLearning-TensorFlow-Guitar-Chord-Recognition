@@ -289,6 +289,97 @@ Reports, per-class metrics, predictions, probabilities, timelines, and `frozen_s
 
 [Final test W&B run](https://wandb.ai/2vzh54v4bm-cpe-lyon-formation-continue/guitar-chord-recognition/runs/9lm4c8wt)
 
+## Post-freeze temporal decoding experiments (validation only)
+
+> **Contribution — Stanislas Sassolas, with Claude (Anthropic).** This section documents Stanislas's work on the over-segmentation problem above. It was carried out as a dialogue with Claude, so the table below separates what came from Stanislas from what Claude suggested. Claude implemented the code and tests, ran the experiments, produced the analyses and figures, and drafted this section. Full record: [`experiments/stanislas-decoder-experiments.md`](experiments/stanislas-decoder-experiments.md).
+>
+> | Step | <ins>Stanislas</ins> | Claude |
+> | --- | --- | --- |
+> | CNN+GRU | <ins>Agreed to run it, on a separate branch</ins> | Suggested it from the README's future-work list; designed the controlled protocol |
+> | Smoothing | <ins>Proposed deciding each window from its neighbours (five windows on each side); set the criteria: fewer changes while staying correct</ins> | Explained the problem beforehand; derived the 3/5/7/9/11 grid and the formal rule (best F1 with accuracy ≥ 0.80) |
+> | Gap filling | <ins>Chose this direction among the options and restated it as `G G unknown G` → `G`</ins> | Suggested short-gap filling, the midpoint split and the durations X = 0.2–0.8 s |
+> | Boundary position | <ins>Questioned the midpoint split; approved the three-position test</ins> | Found the end-of-gap advantage in the midpoint results; designed the start/middle/end comparison |
+> | Final setting | <ins>Chose end, X = 0.2 s</ins> | Recommended it, with the per-seed robustness argument |
+
+**Status.** These experiments were run **after** the system was frozen, on the **validation guitarist 03 only** (30 complete recordings, 330 annotated changes). The test guitarist was never used. The submitted system and the test results above are **unchanged**; the selected setting below is a validation result, not a new test claim.
+
+The three one-second gain/noise CNNs were retrained with seeds 42/7/21 using the same configuration as the selected model. Unless stated otherwise, values are means over these three seeds with the deployment decoder (0.2 s step, three-window smoothing, score ≥ 0.6, margin ≥ 0.1). Retraining is not bit-identical: seed 42 obtains boundary F1 0.364 here, versus 0.369 for the frozen model.
+
+**Starting point.** The decoder predicts about **860 changes for 330 annotated ones** (boundary F1 0.349, precision 0.242). The question was whether this fragmentation comes from the classifier or from the decoding of its window scores.
+
+### 1. CNN+GRU instead of time averaging — negative result
+
+Only the time reduction changes: instead of averaging over time, each of the 10 time frames is projected by `Dense(32)` and read in order by `GRU(32)` (`src/cnn_gru.py`). Data, augmentation, convolution trunk, optimizer and early stopping are identical.
+
+| Mean of 3 seeds | CNN | CNN+GRU |
+| --- | ---: | ---: |
+| Parameters | 49,610 | 55,946 |
+| Isolated-clip accuracy | 98.1% | 94.2% |
+| Supported-time accuracy | **84.3%** | 74.6% |
+| Unsupported rejection | 29.6% | 39.1% |
+| Boundary precision / recall | 0.242 / 0.630 | 0.142 / 0.416 |
+| Boundary F1 | **0.349** | 0.212 |
+| Predicted changes (330 annotated) | 860 | 967 |
+
+![CNN versus CNN+GRU on validation](docs/figures/decoder-cnn-vs-gru.png)
+
+*Figure 7 — Plotted from the table logged in [W&B run xnutv7kn](https://wandb.ai/2vzh54v4bm-cpe-lyon-formation-continue/guitar-chord-recognition/runs/xnutv7kn). Bars are seed means; dots are individual seeds.*
+
+The GRU is worse on supported-time accuracy, coverage and every boundary metric. Its higher rejection comes with lower coverage of supported chords, not with better decisions. A plausible explanation is that the GRU only models time **inside** one one-second window, whereas the extra changes come from decisions **between** successive windows. The CNN is kept.
+
+### 2. Wider score smoothing — no demonstrated gain
+
+| Smoothing width | 3 (0.6 s) | 5 (1.0 s) | 7 (1.4 s) | 9 (1.8 s) | 11 (2.2 s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Boundary F1 | 0.349 | 0.361 | **0.362** | 0.346 | 0.325 |
+| Supported-time accuracy | **84.3%** | 79.99% | 77.1% | 75.1% | 71.9% |
+| Supported coverage | 89.5% | 82.9% | 78.9% | 76.1% | 72.8% |
+| Predicted changes | 860 | 746 | 623 | 531 | 448 |
+
+![Boundary F1 and supported-time accuracy across smoothing widths](docs/figures/decoder-smoothing-width.png)
+
+*Figure 8 — Plotted from the table logged in [W&B run l7ru5b2z](https://wandb.ai/2vzh54v4bm-cpe-lyon-formation-continue/guitar-chord-recognition/runs/l7ru5b2z). Gray lines are individual seeds; the dashed line is the 0.80 accuracy guardrail.*
+
+Wider smoothing removes changes, but the F1 gain at 5–7 windows comes mainly from seed 42, and supported-time accuracy falls below the 0.80 guardrail from five windows (79.99%). Accuracy falls mostly because coverage falls: flatter scores more often stay under the 0.6 threshold, so the model abstains more. The three-window decoder is kept.
+
+**Key observation.** Without filling, **91.5% of predicted changes (2,360 of 2,580 over the three seeds) are transitions between a chord and `unknown`**, not confusions between two chords. Over-segmentation therefore comes mostly from short `unknown` regions around chords. As the gap-filling counts below show, the short gaps mostly sit between two different chords (`G unknown C`), so the decoder emits two changes where one is expected.
+
+### 3. Filling short `unknown` gaps — selected on validation
+
+`src/gap_filling.py` post-processes the decoded timeline; the model and its scores are unchanged. An `unknown` gap lasting at most X seconds between two known chords is resolved as follows:
+
+| Situation | Decision |
+| --- | --- |
+| Same chord on both sides (`G unknown G`) | The gap takes that chord: no boundary at all. |
+| Different chords (`G unknown C`) | One boundary inside the gap, at its **start**, **middle**, or **end** (the previous chord lasts until the next one is first decoded). |
+| Gap longer than X, or touching the start/end of the recording | Stays `unknown`, so out-of-vocabulary material can still be rejected. |
+
+This is reasonable for this corpus because no annotated GuitarSet chord lasts less than one second. The work had two steps. A first run used the midpoint split only (`scripts/run_gap_filling.py`, X = 0.2–0.8 s). Its results on the same validation data suggested trying other boundary positions. The follow-up grid (3 positions × 4 durations, plus X = 0) and the three part-9 guardrails were then fixed before the follow-up results were inspected. The end-of-gap idea was therefore found by looking at validation results.
+
+At X = 0.2 s, the transition counts show that about **96% of the filled gaps (476 of 496 over the three seeds) lie between two different chords**. Each such gap turns two changes into one.
+
+| Setting (mean of 3 seeds) | Boundary F1 | Precision / recall | Supported-time accuracy | Unsupported rejection | Predicted changes | Seeds passing all guardrails |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| No filling (X = 0) | 0.349 | 0.242 / 0.630 | 84.3% | 29.6% | 860 | 2 / 3 |
+| **End, X = 0.2 s — chosen** | **0.393** | 0.291 / 0.605 | 86.6% | 25.9% | 688 | **3 / 3** |
+| End, X = 0.4 s | 0.413 | 0.322 / 0.578 | 88.1% | 21.6% | 594 | 2 / 3 |
+| End, X = 0.6 s | 0.425 | 0.342 / 0.561 | 89.2% | 18.2% | 542 | 1 / 3 |
+| End, X = 0.8 s | 0.431 | 0.355 / 0.548 | 89.9% | 15.2% | 511 | 1 / 3 |
+| Middle, X = 0.8 s | 0.384 | 0.316 / 0.489 | 89.7% | 15.2% | 511 | 1 / 3 |
+| Start, X = 0.8 s | 0.282 | 0.232 / 0.360 | 87.2% | 15.2% | 511 | 1 / 3 |
+
+![Boundary F1 by split position and unsupported rejection per seed](docs/figures/decoder-gap-filling.png)
+
+*Figure 9 — Plotted from the table logged in [W&B run jiar7u0n](https://wandb.ai/2vzh54v4bm-cpe-lyon-formation-continue/guitar-chord-recognition/runs/jiar7u0n). Left: mean F1 for each boundary position. Right: rejection for each seed; it does not depend on the boundary position.*
+
+- **Boundary position.** Placing the boundary at the **end** of the gap is best for every seed and every X, ahead of the middle and the start. This suggests that decoded changes tend to come early relative to the annotations; the cause (strum attack, window centring, annotation timing) is not established.
+- **Gap duration.** With the boundary at the gap end, larger X raises F1, mainly through precision, but lowers rejection: filling can also turn short out-of-vocabulary passages (for example a `G:7` partly decoded as G) into a known label.
+- **Decision.** The pre-declared rule (best mean F1 with guardrails on the mean) selects end, X = 0.8 s. **Following Claude's recommendation, Stanislas chose end, X = 0.2 s instead.** At 0.8 s the mean rejection clears the 0.15 guardrail by only 0.002, and two of the three seeds fall to 8.7% and 8.3%. X = 0.2 s is the only gap duration for which all three seeds meet every guardrail, and at that duration the end position gives the best F1. It already raises F1 from **0.349 to 0.393** (seed 42: 0.364 → 0.418) and reduces predicted changes from **860 to 688**. Robustness across seeds was preferred over the best mean score.
+
+**Limits.** All results come from one validation guitarist whose 330 changes are reused by every seed, and the three seeds share one augmentation draw. Recall decreases slightly (0.630 → 0.605) while precision increases. The gap filling is not integrated into the frozen system, the notebook or the demonstration; adopting it would require a new independent evaluation rather than a rerun on the observed test set.
+
+Reproduce: `python scripts/run_cnn_gru.py`, `python scripts/run_smoothing.py`, `python scripts/run_gap_filling.py`, `python scripts/run_gap_split.py`. Figures: `python scripts/make_decoder_figures.py` (requires `wandb login` and read access to the team's W&B project).
+
 ## Run and inspect
 
 Use Python 3.12 and run from the repository root:
@@ -323,7 +414,7 @@ The demonstration uses [G–C–D Chord by Valentin Sosnitskiy](https://freesoun
 
 ![Predicted chord timeline for the external Freesound recording](docs/figures/external-demo.png)
 
-*Figure 7 — Notebook output for the 38.75-second external demonstration. G major, C major, and D major dominate the estimated timeline. The gray regions are abstentions; the short G-minor prediction near the end remains unverified without independent annotation.*
+*Figure 10 — Notebook output for the 38.75-second external demonstration. G major, C major, and D major dominate the estimated timeline. The gray regions are abstentions; the short G-minor prediction near the end remains unverified without independent annotation.*
 
 A separate synthetic signal was used only for technical checks of whole-file coverage, exports, and frozen-model integrity; it is not real-guitar performance evidence.
 
@@ -336,22 +427,23 @@ The model, class order, preprocessing, and decoder files must remain associated.
 | Acquisition / inspection | `downloads`, `inventory`, `annotations` |
 | Eligibility / split / exports | `labels`, `splits`, `manifests` |
 | Audio / representations | `audio`, `features`, `sequences` |
-| Neural architectures / experiment lifecycle | `mlp`, `cnn`, `training`, `context_experiments` |
-| Temporal decisions / metrics / cache | `inference`, `segmentation`, `temporal_metrics`, `prediction_cache`, `temporal_evaluation`, `temporal_search`, `final_evaluation` |
+| Neural architectures / experiment lifecycle | `mlp`, `cnn`, `cnn_gru`, `training`, `context_experiments` |
+| Temporal decisions / metrics / cache | `inference`, `segmentation`, `gap_filling`, `temporal_metrics`, `prediction_cache`, `temporal_evaluation`, `temporal_search`, `final_evaluation` |
+| Post-freeze decoder experiments (scripts) | `scripts/run_cnn_gru.py`, `run_smoothing.py`, `run_gap_filling.py`, `run_gap_split.py`, `make_decoder_figures.py` |
 | Explicit knowledge / hybrid | `music_theory`, `symbolic`, `hybrid`, `hybrid_inference`, `hybrid_evaluation` |
 | Local-file demonstration | `demo` |
 | Presentation / tracking | `plots`, `playback`, `tracking` |
 
 The notebook exposes the main experimental stages; modules isolate acquisition, preprocessing, training, temporal evaluation, and presentation. Shared preprocessing and saved configuration files ensure the same transformations are used during training and demonstration. The evaluator checks model/configuration fingerprints before using the frozen system.
 
-Automated tests cover split separation, training-only normalization, serialization, temporal-window alignment, interval metrics, augmentation, selection constraints, and rule/fusion behavior. Invalid file inventories and split configurations raise explicit errors rather than silently continuing. Data and generated artifacts are kept outside version control; the download and training procedure recreates them locally.
+Automated tests cover split separation, training-only normalization, serialization, temporal-window alignment, interval metrics, augmentation, selection constraints, rule/fusion behavior, the CNN+GRU geometry, and short-gap filling. Invalid file inventories and split configurations raise explicit errors rather than silently continuing. Data and generated artifacts are kept outside version control; the download and training procedure recreates them locally.
 
 ## Limitations and improvement priorities
 
 | Observed limitation | Consequence | Motivated improvement |
 | --- | --- | --- |
 | Only 18 classes, covering 39.4% of annotated test time | High supported-class accuracy does not imply recognition of every chord in a complete file. | Collect independently annotated examples of missing chord families and root/quality combinations before extending the vocabulary. |
-| 852 predicted changes for 330 reference changes | The timeline remains fragmented despite smoothing; boundary precision is only 0.273. | Investigate temporal models such as CNN+GRU or explicit duration-aware decoding, evaluated under a new independent protocol. These are future experiments. |
+| 852 predicted changes for 330 reference changes | The timeline remains fragmented despite smoothing; boundary precision is only 0.273. On validation, a CNN+GRU did worse (F1 0.212), while filling short `unknown` gaps raised F1 from 0.349 to 0.393 (see post-freeze experiments). Confirm gap filling or other duration-aware decoding on new independent data before adopting it. |
 | Only 32.4% of unsupported test duration is rejected | An unsupported chord can receive a confident but incorrect supported label. | Add representative unsupported/no-chord supervision and evaluate rejection/calibration on independent recordings. |
 | Few players and shared musical material | One held-out guitarist does not establish transfer to unseen compositions, instruments, or recording environments. | Use new players, guitars, microphones, and compositions with grouped evaluation. |
 | Corpus-wide label eligibility inspection | The final test is held out for predictive selection, but the task definition is not metadata-blind. | Freeze a vocabulary before collecting a separate external test corpus. |
@@ -363,14 +455,14 @@ The selected compact CNN achieves 94.3% isolated-clip accuracy (115/122) and 0.9
 
 The neural pipeline remains preferred under the declared policy. Musical rules improve inspectability and reject more unsupported material, but the tested hybrids lose too much supported coverage. The external demonstration supports usability and qualitative transfer, not a new accuracy claim.
 
-The principal limits are 18-class coverage (39.4% of annotated test duration), 852 predicted versus 330 reference changes, uncalibrated scores, and limited corpus diversity. Future work should prioritize genuinely new annotated chords/recordings and temporal modeling such as CNN+GRU, evaluated independently rather than retuned against the reported test.
+The principal limits are 18-class coverage (39.4% of annotated test duration), 852 predicted versus 330 reference changes, uncalibrated scores, and limited corpus diversity. Future work should prioritize genuinely new annotated chords/recordings and better temporal decoding, evaluated independently rather than retuned against the reported test. In post-freeze validation experiments, a within-window CNN+GRU did not help, whereas filling short `unknown` gaps between windows reduced over-segmentation; models working across windows remain untested.
 
 ## Sources, contributions, and licenses
 
-The project team comprises **Amine HADJ-HAMDRI, Simon Yang, Yassine Belbachir, Stanislas Sassolas, and Mehdi Abd-Ali**, class **5ETI**, module **IA Deep Learning / Machine Learning**. Amine completed the largest share of the overall project work. Simon, Yassine, and Stanislas contributed at approximately comparable levels, while Mehdi contributed a slightly smaller share than those three members. This qualitative distribution is documented in [`CONTRIBUTORS.md`](CONTRIBUTORS.md), without assigning numerical percentages or unconfirmed technical roles. The project follows the course assignment, `project.md`, and the course's practical 2, exercise 2.3. Code, experiments and prose were developed with Codex assistance, as documented in notebook part 14.
+The project team comprises **Amine HADJ-HAMDRI, Simon Yang, Yassine Belbachir, Stanislas Sassolas, and Mehdi Abd-Ali**, class **5ETI**, module **IA Deep Learning / Machine Learning**. Amine completed the largest share of the overall project work. Simon, Yassine, and Stanislas contributed at approximately comparable levels, while Mehdi contributed a slightly smaller share than those three members. This qualitative distribution is documented in [`CONTRIBUTORS.md`](CONTRIBUTORS.md), without assigning numerical percentages or unconfirmed technical roles. The project follows the course assignment, `project.md`, and the course's practical 2, exercise 2.3. Code, experiments and prose were developed with Codex assistance, as documented in notebook part 14. Stanislas Sassolas's post-freeze decoder experiments (CNN+GRU, smoothing width, gap filling) were carried out with Claude (Anthropic). Claude wrote the code, ran the experiments, produced the figures and drafted the report section, and suggested several of the experimental options; the section's contribution table separates Stanislas's proposals and decisions from Claude's suggestions.
 
 Primary references: [GuitarSet](https://guitarset.weebly.com/), [Zenodo record](https://zenodo.org/records/3371780), [Keras Conv2D](https://keras.io/api/layers/convolution_layers/convolution2d/), [Keras EarlyStopping](https://keras.io/api/callbacks/early_stopping/), [tf.data](https://www.tensorflow.org/guide/data), [librosa chroma](https://librosa.org/doc/0.11.0/generated/librosa.feature.chroma_stft.html), [W&B Keras](https://docs.wandb.ai/models/integrations/keras).
 
 Original code/notebook content is MIT licensed; see [`LICENSE`](LICENSE). GuitarSet and other third-party material retain their separate licenses.
 
-Figure provenance is recorded in [`docs/figures/provenance.json`](docs/figures/provenance.json). Five figures are unmodified notebook PNG outputs; the W&B curve is exported from its tracked history, and the temporal error comparison is plotted from saved predictions and original JAMS annotations. No training or prediction was rerun to produce these report figures.
+Figure provenance is recorded in [`docs/figures/provenance.json`](docs/figures/provenance.json). Five figures are unmodified notebook PNG outputs; the W&B curve is exported from its tracked history, and the temporal error comparison is plotted from saved predictions and original JAMS annotations. No training or prediction was rerun to produce these report figures. Figures 7–9 are plotted by `scripts/make_decoder_figures.py` from tables logged in their W&B runs, checked against the local CSV exports.

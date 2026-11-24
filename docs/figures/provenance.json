@@ -41,5 +41,29 @@
       "reference_boundaries": "13",
       "boundary_f1": "0.6153846153846155"
     }
+  },
+  "decoder-cnn-vs-gru.png": {
+    "source": "https://wandb.ai/2vzh54v4bm-cpe-lyon-formation-continue/guitar-chord-recognition/runs/xnutv7kn",
+    "run_id": "xnutv7kn",
+    "table": "validation/per_run",
+    "method": "Matplotlib plot of the table logged in the W&B run; no training or inference rerun",
+    "split": "validation (guitarist 03)",
+    "local_csv_matches": true
+  },
+  "decoder-smoothing-width.png": {
+    "source": "https://wandb.ai/2vzh54v4bm-cpe-lyon-formation-continue/guitar-chord-recognition/runs/l7ru5b2z",
+    "run_id": "l7ru5b2z",
+    "table": "validation/smoothing_per_run",
+    "method": "Matplotlib plot of the table logged in the W&B run; no training or inference rerun",
+    "split": "validation (guitarist 03)",
+    "local_csv_matches": true
+  },
+  "decoder-gap-filling.png": {
+    "source": "https://wandb.ai/2vzh54v4bm-cpe-lyon-formation-continue/guitar-chord-recognition/runs/jiar7u0n",
+    "run_id": "jiar7u0n",
+    "table": "validation/gap_split_per_run",
+    "method": "Matplotlib plot of the table logged in the W&B run; no training or inference rerun",
+    "split": "validation (guitarist 03)",
+    "local_csv_matches": true
   }
 }

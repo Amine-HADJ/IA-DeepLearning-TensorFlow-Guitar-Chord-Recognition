@@ -37,7 +37,7 @@ because it mislabels more. Key finding: 91.5 % of predicted changes are
 chord ↔ "unknown" transitions, not chord ↔ chord confusions.
 W&B: [smoothing](https://wandb.ai/2vzh54v4bm-cpe-lyon-formation-continue/guitar-chord-recognition/runs/l7ru5b2z).
 
-## 3. Filling short "unknown" gaps — adopted
+## 3. Filling short "unknown" gaps — selected on validation (not integrated)
 
 `src/gap_filling.py`, `scripts/run_gap_filling.py`, `scripts/run_gap_split.py`.
 Unknown gap of at most X s between two known chords: same chord → filled;
@@ -56,7 +56,7 @@ Guardrails (part 9): supported-time accuracy ≥ 0.80, supported coverage ≥ 0.
 unsupported rejection ≥ 0.15. End > middle > start for every seed and every X.
 W&B: [split comparison](https://wandb.ai/2vzh54v4bm-cpe-lyon-formation-continue/guitar-chord-recognition/runs/jiar7u0n).
 
-**Decision: end, X = 0.2 s.** The pre-declared rule (guardrails on the seed mean)
+**Decision: end, X = 0.2 s** (Stanislas's choice, following Claude's recommendation). The pre-declared rule (guardrails on the seed mean)
 selects end, X = 0.8 s, but its mean rejection passes by 0.002 and two of three seeds
 fall to about 8 %. End, X = 0.2 s is the only "end" setting meeting every guardrail
 for all three seeds: robustness was preferred over the best mean F1.
@@ -64,7 +64,10 @@ for all three seeds: robustness was preferred over the best mean F1.
 ## Limits
 
 - Validation only: one guitarist, 330 changes reused by all seeds; the three seeds
-  share one augmentation draw. Not confirmed on the test guitarist.
+  share one augmentation draw. Not evaluated on independent data; the frozen test
+  set must not be reused for this choice.
+- The end-of-gap position was found by inspecting the midpoint results on the same
+  validation data; the follow-up grid was fixed only after that first run.
 - The decoder announces changes about 0.1 s early on average, even without a gap;
   the cause (strum attack, annotation timing) is not established.
 - Filling also converts part of out-of-vocabulary chords (e.g. G7 → G) into known
